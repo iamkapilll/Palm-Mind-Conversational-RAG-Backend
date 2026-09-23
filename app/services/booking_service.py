@@ -1,0 +1,33 @@
+from datetime import date, time
+
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session
+
+from app.models.booking import Booking
+
+
+class BookingData(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    email: str
+    interview_date: date
+    interview_time: time
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        if "@" not in value or value.startswith("@") or value.endswith("@"):
+            raise ValueError("A valid email address is required.")
+        return value
+
+
+def create_booking(db: Session, data: BookingData) -> Booking:
+    booking = Booking(
+        name=data.name,
+        email=data.email,
+        interview_date=data.interview_date,
+        interview_time=data.interview_time,
+    )
+    db.add(booking)
+    db.commit()
+    db.refresh(booking)
+    return booking

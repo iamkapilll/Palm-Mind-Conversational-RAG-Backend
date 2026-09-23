@@ -1,0 +1,93 @@
+import uuid
+
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, PointStruct, ScoredPoint, VectorParams
+
+from app.core.config import settings
+
+
+COLLECTION_NAME = settings.qdrant_collection
+VECTOR_SIZE = 384
+
+
+qdrant_client = QdrantClient(
+    url=settings.qdrant_url,
+    api_key=(
+        settings.qdrant_api_key
+        if settings.qdrant_url.lower().startswith("https://")
+        else None
+    ),
+)
+
+
+def create_collection() -> None:
+    """Create the Qdrant collection if it does not already exist."""
+
+    collections = qdrant_client.get_collections()
+
+    collection_names = {
+        collection.name
+        for collection in collections.collections
+    }
+
+    if COLLECTION_NAME in collection_names:
+        return
+
+    qdrant_client.create_collection(
+        collection_name=COLLECTION_NAME,
+        vectors_config=VectorParams(
+            size=VECTOR_SIZE,
+            distance=Distance.COSINE,
+        ),
+    )
+
+
+def search_embeddings(
+    embedding: list[float],
+    limit: int = 5,
+) -> list[ScoredPoint]:
+    """Return the highest-scoring document chunks for an embedding."""
+
+    return qdrant_client.query_points(
+        collection_name=COLLECTION_NAME,
+        query=embedding,
+        limit=limit,
+        with_payload=True,
+    ).points
+
+
+def store_embeddings(
+    embeddings: list[list[float]],
+    chunks: list[str],
+    document_id: int,
+    filename: str,
+    chunking_strategy: str,
+) -> None:
+    """Store document chunk embeddings and their metadata in Qdrant."""
+
+    points = []
+
+    for index, (embedding, chunk) in enumerate(
+        zip(embeddings, chunks)
+    ):
+        points.append(
+            PointStruct(
+                id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"palm-mind:{document_id}:{index}")),
+                vector=embedding,
+                payload={
+                    "document_id": document_id,
+                    "filename": filename,
+                    "chunk_index": index,
+                    "chunking_strategy": chunking_strategy,
+                    "text": chunk,
+                },
+            )
+        )
+
+    if not points:
+        return
+
+    qdrant_client.upsert(
+        collection_name=COLLECTION_NAME,
+        points=points,
+    )
