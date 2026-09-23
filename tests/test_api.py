@@ -1,4 +1,7 @@
 import unittest
+from datetime import date, time
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -28,6 +31,64 @@ class ApiTests(unittest.TestCase):
             json={"conversation_id": "test", "message": ""},
         )
         self.assertEqual(response.status_code, 422)
+
+    @patch("app.api.chat.append_message")
+    @patch("app.api.chat.clear_booking_state")
+    @patch("app.api.chat.create_booking")
+    @patch("app.api.chat.extract_booking")
+    @patch("app.api.chat.get_booking_state")
+    @patch("app.api.chat.get_history", return_value=[])
+    def test_booking_fields_are_preserved_across_turns(
+        self,
+        _get_history,
+        get_booking_state,
+        extract_booking,
+        create_booking,
+        _clear_booking_state,
+        _append_message,
+    ) -> None:
+        get_booking_state.side_effect = [
+            {},
+            {"name": "Kapil Dev Chaudhary"},
+        ]
+        extract_booking.side_effect = [
+            {"name": "Kapil Dev Chaudhary"},
+            {
+                "name": None,
+                "email": "kapil@example.com",
+                "interview_date": "2026-09-25",
+                "interview_time": "10:00",
+            },
+        ]
+        create_booking.return_value = SimpleNamespace(
+            id=1,
+            name="Kapil Dev Chaudhary",
+            email="kapil@example.com",
+            interview_date=date(2026, 9, 25),
+            interview_time=time(10, 0),
+        )
+
+        first = self.client.post(
+            "/chat",
+            json={
+                "conversation_id": "booking-test",
+                "message": "I want to book an interview. My name is Kapil Dev Chaudhary.",
+            },
+        )
+        second = self.client.post(
+            "/chat",
+            json={
+                "conversation_id": "booking-test",
+                "message": "My email is kapil@example.com. I want September 25, 2026 at 10 AM.",
+            },
+        )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertIn("email", first.json()["answer"])
+        self.assertEqual(second.status_code, 200)
+        self.assertIn("booked", second.json()["answer"])
+        self.assertEqual(second.json()["booking"]["name"], "Kapil Dev Chaudhary")
+        create_booking.assert_called_once()
 
 
 if __name__ == "__main__":

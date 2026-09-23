@@ -51,11 +51,16 @@ def generate_answer(
     return _complete(messages)
 
 
-def extract_booking(message: str) -> dict[str, Any] | None:
-    """Extract complete booking fields when a message appears to request booking."""
+def extract_booking(
+    message: str,
+    is_follow_up: bool = False,
+) -> dict[str, Any] | None:
+    """Extract any booking fields from a booking request or follow-up."""
 
     lowered = message.lower()
-    if not any(term in lowered for term in ("interview", "book", "booking", "schedule")):
+    if not is_follow_up and not any(
+        term in lowered for term in ("interview", "book", "booking", "schedule")
+    ):
         return None
 
     content = _complete(

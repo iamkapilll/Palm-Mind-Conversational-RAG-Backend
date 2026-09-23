@@ -5,7 +5,13 @@ from app.database.database import get_db
 from app.schemas.chat import BookingResponse, ChatRequest, ChatResponse, Source
 from app.services.booking_service import BookingData, create_booking
 from app.services.llm_service import extract_booking, generate_answer
-from app.services.memory_service import append_message, get_history
+from app.services.memory_service import (
+    append_message,
+    clear_booking_state,
+    get_booking_state,
+    get_history,
+    set_booking_state,
+)
 from app.services.retrieval_service import retrieve_chunks
 
 router = APIRouter(
@@ -21,12 +27,25 @@ def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
     try:
         history = get_history(request.conversation_id)
         booking = None
-        booking_data = extract_booking(request.message)
+        previous_booking_data = get_booking_state(request.conversation_id)
+        booking_data = extract_booking(
+            request.message,
+            is_follow_up=bool(previous_booking_data),
+        )
 
         if booking_data is not None:
+            booking_data = {
+                **previous_booking_data,
+                **{
+                    key: value
+                    for key, value in booking_data.items()
+                    if value not in (None, "")
+                },
+            }
             required_fields = ("name", "email", "interview_date", "interview_time")
             missing_fields = [field for field in required_fields if not booking_data.get(field)]
             if missing_fields:
+                set_booking_state(request.conversation_id, booking_data)
                 answer = "Please provide: " + ", ".join(missing_fields) + "."
                 append_message(request.conversation_id, "user", request.message)
                 append_message(request.conversation_id, "assistant", answer)
@@ -38,6 +57,23 @@ def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
                 append_message(request.conversation_id, "user", request.message)
                 append_message(request.conversation_id, "assistant", answer)
                 return ChatResponse(answer=answer)
+            clear_booking_state(request.conversation_id)
+            answer = (
+                f"Your interview is booked for {booking.interview_date} "
+                f"at {booking.interview_time}."
+            )
+            append_message(request.conversation_id, "user", request.message)
+            append_message(request.conversation_id, "assistant", answer)
+            return ChatResponse(
+                answer=answer,
+                booking=BookingResponse(
+                    id=booking.id,
+                    name=booking.name,
+                    email=booking.email,
+                    interview_date=booking.interview_date,
+                    interview_time=booking.interview_time,
+                ),
+            )
 
         chunks = retrieve_chunks(request.message)
         context = "\n\n".join(

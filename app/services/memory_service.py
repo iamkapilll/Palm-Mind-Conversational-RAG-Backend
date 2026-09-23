@@ -24,8 +24,34 @@ def append_message(
 
     history = get_history(conversation_id)
     history.append({"role": role, "content": content})
-    redis_client.setex(
+    redis_client.set(
         f"conversation:{conversation_id}",
-        settings.redis_conversation_ttl,
         json.dumps(history[-20:]),
+        ex=settings.redis_conversation_ttl,
     )
+
+
+def get_booking_state(conversation_id: str) -> dict[str, str]:
+    """Load partially collected booking fields for a conversation."""
+
+    value = redis_client.get(f"booking:{conversation_id}")
+    return json.loads(value) if value else {}
+
+
+def set_booking_state(
+    conversation_id: str,
+    fields: dict[str, str],
+) -> None:
+    """Store incomplete booking fields using the conversation expiry."""
+
+    redis_client.set(
+        f"booking:{conversation_id}",
+        json.dumps(fields),
+        ex=settings.redis_conversation_ttl,
+    )
+
+
+def clear_booking_state(conversation_id: str) -> None:
+    """Remove booking fields after a booking has been created."""
+
+    redis_client.delete(f"booking:{conversation_id}")
