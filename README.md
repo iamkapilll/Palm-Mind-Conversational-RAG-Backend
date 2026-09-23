@@ -17,11 +17,11 @@ FastAPI
 ## Requirements
 
 - Python 3.12 or newer
-- Qdrant running at the configured URL
+- A Qdrant Cloud cluster and API key
 - Redis running at the configured URL
 - A Groq API key for chat and booking extraction
 
-The local Qdrant URL in `.env.example` is intentionally HTTP. Leave `QDRANT_API_KEY` empty for an unauthenticated local Qdrant instance. For a hosted HTTPS instance, set both the URL and API key. Never commit `.env` or real credentials.
+Qdrant is hosted on Qdrant Cloud for this project. Set `QDRANT_URL` to your hosted cluster URL and store the corresponding `QDRANT_API_KEY` only in your local `.env` file. Keep real API keys out of Git; `.env.example` contains placeholders only and is safe to commit.
 
 ## Setup
 
@@ -32,7 +32,7 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Set `LLM_API_KEY` in `.env`. The default embedding model is downloaded by `sentence-transformers` on first use. Adjust Qdrant and Redis settings when those services are not local.
+Set `QDRANT_URL`, `QDRANT_API_KEY`, and `LLM_API_KEY` in `.env`. The default embedding model is downloaded by `sentence-transformers` on first use. Never copy real keys into `.env.example` or the README.
 
 Start the API:
 
@@ -47,8 +47,8 @@ Open Swagger at `http://127.0.0.1:8000/docs`.
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | SQLAlchemy database URL; defaults to local SQLite |
-| `QDRANT_URL` | Qdrant HTTP or HTTPS URL |
-| `QDRANT_API_KEY` | Optional hosted Qdrant key |
+| `QDRANT_URL` | Hosted Qdrant Cloud cluster URL |
+| `QDRANT_API_KEY` | Qdrant Cloud API key stored locally in `.env` |
 | `QDRANT_COLLECTION` | Vector collection name |
 | `REDIS_URL` | Redis connection URL |
 | `REDIS_CONVERSATION_TTL` | Conversation expiry in seconds |
