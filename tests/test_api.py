@@ -1,10 +1,11 @@
 import unittest
 from datetime import date, time
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
+from app.database.database import get_db
 from app.main import app
 
 
@@ -54,6 +55,41 @@ class ApiTests(unittest.TestCase):
             response.json()["detail"],
             "Failed to extract text from the document.",
         )
+
+    def test_upload_returns_consistent_document_metadata(self) -> None:
+        db = Mock()
+        db.flush.side_effect = lambda: setattr(db.add.call_args.args[0], "id", 42)
+        app.dependency_overrides[get_db] = lambda: db
+        self.addCleanup(app.dependency_overrides.pop, get_db, None)
+
+        with (
+            patch("app.api.documents.extract_text", return_value="Document text"),
+            patch("app.api.documents.chunk_text", return_value=["Document text"]),
+            patch("app.api.documents.generate_embeddings", return_value=[[0.1, 0.2]]),
+            patch("app.api.documents.create_collection") as create_collection,
+            patch("app.api.documents.store_embeddings") as store_embeddings,
+        ):
+            response = self.client.post(
+                "/documents/upload",
+                files={"file": ("notes.txt", b"Document text", "text/plain")},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "document_id": 42,
+                "filename": "notes.txt",
+                "file_type": "txt",
+                "chunking_strategy": "recursive",
+                "chunk_count": 1,
+                "message": "Document processed and stored successfully.",
+            },
+        )
+        create_collection.assert_called_once_with()
+        store_embeddings.assert_called_once()
+        self.assertEqual(store_embeddings.call_args.kwargs["document_id"], 42)
+        db.commit.assert_called_once_with()
 
     def test_chat_rejects_empty_message(self) -> None:
         response = self.client.post(
