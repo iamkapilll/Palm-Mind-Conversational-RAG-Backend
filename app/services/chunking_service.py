@@ -97,7 +97,7 @@ def recursive_chunking(
             if current_chunk.strip():
                 chunks.extend(
                     split_recursively(
-                        current_chunk,
+                        current_chunk + separator,
                         separator_index + 1,
                     )
                 )

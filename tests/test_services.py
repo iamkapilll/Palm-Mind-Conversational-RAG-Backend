@@ -61,6 +61,12 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(all(len(chunk) <= 4 for chunk in chunks))
         self.assertEqual("".join(chunks), "abcdefghijk")
 
+    def test_recursive_chunking_preserves_sentence_punctuation(self) -> None:
+        self.assertEqual(
+            recursive_chunking("Alpha. Beta. Gamma.", chunk_size=8),
+            ["Alpha.", "Beta.", "Gamma."],
+        )
+
     def test_recursive_chunking_rejects_nonpositive_size(self) -> None:
         for chunk_size in (0, -1):
             with self.subTest(chunk_size=chunk_size):
