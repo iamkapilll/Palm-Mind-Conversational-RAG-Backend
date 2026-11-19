@@ -34,7 +34,12 @@ def create_booking(db: Session, data: BookingData) -> Booking:
         interview_date=data.interview_date,
         interview_time=data.interview_time,
     )
-    db.add(booking)
-    db.commit()
-    db.refresh(booking)
+    try:
+        db.add(booking)
+        db.commit()
+        db.refresh(booking)
+    except Exception:
+        db.rollback()
+        raise
+
     return booking

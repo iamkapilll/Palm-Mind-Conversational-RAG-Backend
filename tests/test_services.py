@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.services.booking_service import BookingData
+from app.services.booking_service import BookingData, create_booking
 from app.services.chunking_service import chunk_text, fixed_size_chunking, recursive_chunking
 from app.services.document_service import extract_text
 from app.services.embedding_service import generate_embeddings
@@ -109,6 +109,22 @@ class ServiceTests(unittest.TestCase):
                 interview_date="2026-09-23",
                 interview_time="10:30",
             )
+
+    def test_booking_commit_failure_rolls_back_transaction(self) -> None:
+        db = Mock()
+        db.commit.side_effect = RuntimeError("commit failed")
+        booking_data = BookingData(
+            name="Ada Lovelace",
+            email="ada@example.com",
+            interview_date="2026-09-23",
+            interview_time="10:30",
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "commit failed"):
+            create_booking(db, booking_data)
+
+        db.rollback.assert_called_once_with()
+        db.refresh.assert_not_called()
 
 
 if __name__ == "__main__":
