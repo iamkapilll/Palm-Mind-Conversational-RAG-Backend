@@ -46,6 +46,8 @@ Open Swagger at `http://127.0.0.1:8000/docs`.
 
 | Variable | Purpose |
 | --- | --- |
+| `APP_NAME` / `APP_VERSION` | API title and version |
+| `DEBUG` | Enable FastAPI debug responses; defaults to `False` |
 | `DATABASE_URL` | SQLAlchemy database URL; defaults to local SQLite |
 | `QDRANT_URL` | Hosted Qdrant Cloud cluster URL |
 | `QDRANT_API_KEY` | Qdrant Cloud API key stored locally in `.env` |

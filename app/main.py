@@ -22,6 +22,7 @@ app = FastAPI(
     title=settings.app_name,
     description="Conversational RAG backend for the Palm Mind AI/ML Intern assignment.",
     version=settings.app_version,
+    debug=settings.debug,
 )
 
 
