@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from redis import Redis
 
@@ -9,6 +11,8 @@ from app.database.database import Base, engine
 from app.models.document import Document
 from app.models.booking import Booking
 from app.services.vector_service import qdrant_client
+
+logger = logging.getLogger(__name__)
 
 
 Base.metadata.create_all(bind=engine)
@@ -39,16 +43,26 @@ def dependency_health_check() -> dict[str, object]:
     try:
         qdrant_client.get_collection(settings.qdrant_collection)
     except Exception:
+        logger.exception("Qdrant dependency health check failed.")
         qdrant_status = "unavailable"
 
     redis_status = "ready"
+    redis_client: Redis | None = None
     try:
-        Redis.from_url(
+        redis_client = Redis.from_url(
             settings.redis_url,
             socket_connect_timeout=2,
-        ).ping()
+        )
+        redis_client.ping()
     except Exception:
+        logger.exception("Redis dependency health check failed.")
         redis_status = "unavailable"
+    finally:
+        if redis_client is not None:
+            try:
+                redis_client.close()
+            except Exception:
+                logger.exception("Could not close the Redis health-check client.")
 
     return {
         "qdrant": qdrant_status,
