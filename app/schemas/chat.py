@@ -2,6 +2,8 @@ from datetime import date, time
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.validation import normalize_email_address
+
 
 class ChatRequest(BaseModel):
     """Message sent to a conversation."""
@@ -34,9 +36,7 @@ class BookingResponse(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_email(cls, value: str) -> str:
-        if "@" not in value or value.startswith("@") or value.endswith("@"):
-            raise ValueError("A valid email address is required.")
-        return value
+        return normalize_email_address(value)
 
 
 class ChatResponse(BaseModel):

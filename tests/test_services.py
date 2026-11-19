@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.schemas.chat import BookingResponse
 from app.services.booking_service import BookingData, create_booking
 from app.services.chunking_service import chunk_text, fixed_size_chunking, recursive_chunking
 from app.services.document_service import extract_text
@@ -119,6 +120,26 @@ class ServiceTests(unittest.TestCase):
             BookingData(
                 name="Ada Lovelace",
                 email="invalid",
+                interview_date="2026-09-23",
+                interview_time="10:30",
+            )
+
+    def test_booking_models_reject_multiple_at_signs_and_whitespace(self) -> None:
+        for email in ("ada@@example.com", "ada @example.com"):
+            with self.subTest(email=email):
+                with self.assertRaises(ValueError):
+                    BookingData(
+                        name="Ada Lovelace",
+                        email=email,
+                        interview_date="2026-09-23",
+                        interview_time="10:30",
+                    )
+
+        with self.assertRaises(ValueError):
+            BookingResponse(
+                id=1,
+                name="Ada Lovelace",
+                email="ada@example.com@other.example",
                 interview_date="2026-09-23",
                 interview_time="10:30",
             )
