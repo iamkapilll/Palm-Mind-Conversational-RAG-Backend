@@ -17,11 +17,11 @@ FastAPI
 ## Requirements
 
 - Python 3.12 or newer
-- A Qdrant Cloud cluster and API key
+- A local Qdrant instance or a Qdrant Cloud cluster
 - Redis running at the configured URL
 - A Groq API key for chat and booking extraction
 
-Qdrant is hosted on Qdrant Cloud for this project. Set `QDRANT_URL` to your hosted cluster URL and store the corresponding `QDRANT_API_KEY` only in your local `.env` file. Keep real API keys out of Git; `.env.example` contains placeholders only and is safe to commit.
+The default `QDRANT_URL` points to a local Qdrant instance at `http://localhost:6333`. To use Qdrant Cloud, set `QDRANT_URL` to your cluster URL and store its `QDRANT_API_KEY` only in your local `.env` file. Keep real API keys out of Git; `.env.example` contains placeholders only and is safe to commit.
 
 ## Setup
 
