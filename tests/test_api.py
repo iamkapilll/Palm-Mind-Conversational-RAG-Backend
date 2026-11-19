@@ -26,6 +26,15 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_upload_rejects_unsupported_chunking_strategy(self) -> None:
+        response = self.client.post(
+            "/documents/upload",
+            files={"file": ("notes.txt", b"text", "text/plain")},
+            data={"chunking_strategy": "semantic"},
+        )
+
+        self.assertEqual(response.status_code, 422)
+
     def test_upload_rejects_empty_file(self) -> None:
         response = self.client.post(
             "/documents/upload",
