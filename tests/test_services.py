@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from app.services.booking_service import BookingData
-from app.services.chunking_service import chunk_text
+from app.services.chunking_service import chunk_text, fixed_size_chunking, recursive_chunking
 from app.services.document_service import extract_text
 from app.services.embedding_service import generate_embeddings
 
@@ -21,13 +21,41 @@ class ServiceTests(unittest.TestCase):
             convert_to_numpy=True,
         )
 
-    def test_fixed_chunking_keeps_overlap(self) -> None:
+    def test_fixed_chunking_returns_short_text_as_one_chunk(self) -> None:
         chunks = chunk_text("abcdefghij", "fixed")
-        self.assertGreater(len(chunks), 0)
+        self.assertEqual(chunks, ["abcdefghij"])
+
+    def test_fixed_chunking_applies_overlap_at_boundaries(self) -> None:
+        self.assertEqual(
+            fixed_size_chunking("abcdefghij", chunk_size=4, chunk_overlap=1),
+            ["abcd", "defg", "ghij"],
+        )
+
+    def test_fixed_chunking_rejects_invalid_size_and_overlap(self) -> None:
+        for chunk_size, overlap in ((0, 0), (-1, 0), (4, -1), (4, 4)):
+            with self.subTest(chunk_size=chunk_size, overlap=overlap):
+                with self.assertRaises(ValueError):
+                    fixed_size_chunking(
+                        "text",
+                        chunk_size=chunk_size,
+                        chunk_overlap=overlap,
+                    )
 
     def test_recursive_chunking_returns_non_empty_chunks(self) -> None:
         chunks = chunk_text("First paragraph.\n\nSecond paragraph.", "recursive")
         self.assertEqual(chunks, ["First paragraph.\n\nSecond paragraph."])
+
+    def test_recursive_chunking_respects_requested_size(self) -> None:
+        chunks = recursive_chunking("abcdefghijk", chunk_size=4)
+
+        self.assertTrue(all(len(chunk) <= 4 for chunk in chunks))
+        self.assertEqual("".join(chunks), "abcdefghijk")
+
+    def test_recursive_chunking_rejects_nonpositive_size(self) -> None:
+        for chunk_size in (0, -1):
+            with self.subTest(chunk_size=chunk_size):
+                with self.assertRaises(ValueError):
+                    recursive_chunking("text", chunk_size=chunk_size)
 
     def test_txt_extraction_decodes_utf8(self) -> None:
         self.assertEqual(extract_text("hello".encode(), "txt"), "hello")

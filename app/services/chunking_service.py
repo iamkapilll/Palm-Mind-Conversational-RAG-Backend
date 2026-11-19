@@ -14,6 +14,10 @@ def fixed_size_chunking(
 ) -> list[str]:
     """Split text into fixed-size chunks with overlap."""
 
+    if chunk_size <= 0:
+        raise ValueError("Chunk size must be greater than zero.")
+    if chunk_overlap < 0:
+        raise ValueError("Chunk overlap cannot be negative.")
     if chunk_overlap >= chunk_size:
         raise ValueError("Chunk overlap must be smaller than chunk size.")
 
@@ -27,6 +31,9 @@ def fixed_size_chunking(
         if chunk:
             chunks.append(chunk)
 
+        if start + chunk_size >= len(text):
+            break
+
     return chunks
 
 
@@ -35,6 +42,9 @@ def recursive_chunking(
     chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> list[str]:
     """Split text recursively using natural text separators."""
+
+    if chunk_size <= 0:
+        raise ValueError("Chunk size must be greater than zero.")
 
     separators = ["\n\n", "\n", ". ", " ", ""]
 
