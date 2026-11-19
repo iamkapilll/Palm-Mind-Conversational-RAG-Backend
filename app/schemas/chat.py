@@ -41,5 +41,5 @@ class BookingResponse(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
-    sources: list[Source] = []
+    sources: list[Source] = Field(default_factory=list)
     booking: BookingResponse | None = None
