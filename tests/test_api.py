@@ -34,6 +34,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["detail"], "Uploaded file is empty.")
 
+    def test_upload_rejects_filename_longer_than_database_column(self) -> None:
+        filename = f"{'a' * 252}.txt"
+        response = self.client.post(
+            "/documents/upload",
+            files={"file": (filename, b"text", "text/plain")},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"],
+            "Filename must be 255 characters or fewer.",
+        )
+
     def test_upload_rejects_invalid_txt_encoding(self) -> None:
         response = self.client.post(
             "/documents/upload",
