@@ -223,6 +223,41 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(second.json()["booking"]["name"], "Kapil Dev Chaudhary")
         create_booking.assert_called_once()
 
+    @patch("app.api.chat.append_message")
+    @patch("app.api.chat.set_booking_state")
+    @patch("app.api.chat.create_booking")
+    @patch("app.api.chat.extract_booking", return_value={"name": "Ada Lovelace"})
+    @patch("app.api.chat.get_booking_state", return_value={})
+    @patch("app.api.chat.get_history", return_value=[])
+    def test_incomplete_booking_requests_missing_fields(
+        self,
+        _get_history,
+        _get_booking_state,
+        _extract_booking,
+        create_booking,
+        set_booking_state,
+        append_message,
+    ) -> None:
+        response = self.client.post(
+            "/chat",
+            json={
+                "conversation_id": "booking-partial",
+                "message": "I want to book an interview.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("email", response.json()["answer"])
+        self.assertIn("interview_date", response.json()["answer"])
+        self.assertIn("interview_time", response.json()["answer"])
+        self.assertIsNone(response.json()["booking"])
+        set_booking_state.assert_called_once_with(
+            "booking-partial",
+            {"name": "Ada Lovelace"},
+        )
+        create_booking.assert_not_called()
+        self.assertEqual(append_message.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
