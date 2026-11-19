@@ -25,6 +25,36 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_upload_rejects_empty_file(self) -> None:
+        response = self.client.post(
+            "/documents/upload",
+            files={"file": ("empty.txt", b"", "text/plain")},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "Uploaded file is empty.")
+
+    def test_upload_rejects_invalid_txt_encoding(self) -> None:
+        response = self.client.post(
+            "/documents/upload",
+            files={"file": ("notes.txt", b"\xff", "text/plain")},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"],
+            "Failed to extract text from the document.",
+        )
+
+    def test_upload_rejects_malformed_pdf(self) -> None:
+        response = self.client.post(
+            "/documents/upload",
+            files={"file": ("notes.pdf", b"not a PDF", "application/pdf")},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"],
+            "Failed to extract text from the document.",
+        )
+
     def test_chat_rejects_empty_message(self) -> None:
         response = self.client.post(
             "/chat",
