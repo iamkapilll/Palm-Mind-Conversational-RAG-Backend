@@ -110,6 +110,62 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 422)
 
     @patch("app.api.chat.append_message")
+    @patch("app.api.chat.generate_answer", return_value="Grounded answer")
+    @patch(
+        "app.api.chat.retrieve_chunks",
+        return_value=[
+            SimpleNamespace(
+                document_id=7,
+                filename="guide.txt",
+                chunk_index=2,
+                text="Useful context",
+                score=0.91,
+            )
+        ],
+    )
+    @patch("app.api.chat.extract_booking", return_value=None)
+    @patch("app.api.chat.get_booking_state", return_value={})
+    @patch("app.api.chat.get_history", return_value=[])
+    def test_chat_returns_retrieved_source_metadata(
+        self,
+        get_history,
+        _get_booking_state,
+        _extract_booking,
+        retrieve_chunks,
+        generate_answer,
+        append_message,
+    ) -> None:
+        response = self.client.post(
+            "/chat",
+            json={"conversation_id": "rag-test", "message": "What is useful?"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "answer": "Grounded answer",
+                "sources": [
+                    {
+                        "document_id": 7,
+                        "filename": "guide.txt",
+                        "chunk_index": 2,
+                        "score": 0.91,
+                    }
+                ],
+                "booking": None,
+            },
+        )
+        get_history.assert_called_once_with("rag-test")
+        retrieve_chunks.assert_called_once_with("What is useful?")
+        generate_answer.assert_called_once_with(
+            "What is useful?",
+            [],
+            "[guide.txt#2] Useful context",
+        )
+        self.assertEqual(append_message.call_count, 2)
+
+    @patch("app.api.chat.append_message")
     @patch("app.api.chat.clear_booking_state")
     @patch("app.api.chat.create_booking")
     @patch("app.api.chat.extract_booking")
