@@ -9,6 +9,13 @@ class ChatRequest(BaseModel):
     conversation_id: str = Field(min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=10_000)
 
+    @field_validator("conversation_id", "message", mode="before")
+    @classmethod
+    def strip_required_text(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
 
 class Source(BaseModel):
     document_id: int

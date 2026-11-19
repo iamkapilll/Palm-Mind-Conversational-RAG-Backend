@@ -32,6 +32,17 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+    def test_chat_rejects_whitespace_only_required_fields(self) -> None:
+        invalid_requests = [
+            {"conversation_id": "test", "message": "   "},
+            {"conversation_id": "  ", "message": "hello"},
+        ]
+
+        for payload in invalid_requests:
+            with self.subTest(payload=payload):
+                response = self.client.post("/chat", json=payload)
+                self.assertEqual(response.status_code, 422)
+
     @patch("app.api.chat.append_message")
     @patch("app.api.chat.clear_booking_state")
     @patch("app.api.chat.create_booking")
