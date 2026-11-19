@@ -69,6 +69,9 @@ class ServiceTests(unittest.TestCase):
     def test_txt_extraction_decodes_utf8(self) -> None:
         self.assertEqual(extract_text("hello".encode(), "txt"), "hello")
 
+    def test_txt_extraction_removes_utf8_bom(self) -> None:
+        self.assertEqual(extract_text(b"\xef\xbb\xbfhello", "txt"), "hello")
+
     def test_booking_data_validates_required_fields(self) -> None:
         booking = BookingData(
             name="Ada Lovelace",
