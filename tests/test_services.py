@@ -160,6 +160,21 @@ class ServiceTests(unittest.TestCase):
                 interview_time="10:30",
             )
 
+    def test_booking_data_rejects_invalid_date_and_time(self) -> None:
+        common = {
+            "name": "Ada Lovelace",
+            "email": "ada@example.com",
+            "interview_date": "2026-09-23",
+            "interview_time": "10:30",
+        }
+        for overrides in (
+            {"interview_date": "not-a-date"},
+            {"interview_time": "25:00"},
+        ):
+            with self.subTest(overrides=overrides):
+                with self.assertRaises(ValueError):
+                    BookingData(**{**common, **overrides})
+
     def test_booking_commit_failure_rolls_back_transaction(self) -> None:
         db = Mock()
         db.commit.side_effect = RuntimeError("commit failed")
