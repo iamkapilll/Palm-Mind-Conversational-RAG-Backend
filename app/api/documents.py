@@ -23,6 +23,7 @@ router = APIRouter(
 
 
 ALLOWED_EXTENSIONS = {".pdf", ".txt"}
+MAX_FILENAME_LENGTH = 255
 
 
 @router.post(
@@ -43,6 +44,12 @@ async def upload_document(
         )
 
     filename = file.filename
+    if len(filename) > MAX_FILENAME_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Filename must be {MAX_FILENAME_LENGTH} characters or fewer.",
+        )
+
     extension = f".{filename.lower().rsplit('.', 1)[-1]}"
 
     if extension not in ALLOWED_EXTENSIONS:

@@ -17,11 +17,11 @@ FastAPI
 ## Requirements
 
 - Python 3.12 or newer
-- A Qdrant Cloud cluster and API key
+- A local Qdrant instance or a Qdrant Cloud cluster
 - Redis running at the configured URL
 - A Groq API key for chat and booking extraction
 
-Qdrant is hosted on Qdrant Cloud for this project. Set `QDRANT_URL` to your hosted cluster URL and store the corresponding `QDRANT_API_KEY` only in your local `.env` file. Keep real API keys out of Git; `.env.example` contains placeholders only and is safe to commit.
+The default `QDRANT_URL` points to a local Qdrant instance at `http://localhost:6333`. To use Qdrant Cloud, set `QDRANT_URL` to your cluster URL and store its `QDRANT_API_KEY` only in your local `.env` file. Keep real API keys out of Git; `.env.example` contains placeholders only and is safe to commit.
 
 ## Setup
 
@@ -46,6 +46,8 @@ Open Swagger at `http://127.0.0.1:8000/docs`.
 
 | Variable | Purpose |
 | --- | --- |
+| `APP_NAME` / `APP_VERSION` | API title and version |
+| `DEBUG` | Enable FastAPI debug responses; defaults to `False` |
 | `DATABASE_URL` | SQLAlchemy database URL; defaults to local SQLite |
 | `QDRANT_URL` | Hosted Qdrant Cloud cluster URL |
 | `QDRANT_API_KEY` | Qdrant Cloud API key stored locally in `.env` |

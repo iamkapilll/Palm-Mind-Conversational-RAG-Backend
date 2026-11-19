@@ -1,4 +1,4 @@
-from pydantic import ValidationInfo, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,7 +7,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Palm Mind RAG API"
     app_version: str = "1.0.0"
-    debug: bool = True
+    debug: bool = False
 
     database_url: str = "sqlite:///./palm_mind.db"
 
@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     qdrant_collection: str = "documents"
 
     redis_url: str = "redis://localhost:6379/0"
-    redis_conversation_ttl: int = 86400
+    redis_conversation_ttl: int = Field(default=86400, gt=0)
 
     llm_provider: str = "groq"
     llm_model: str = "openai/gpt-oss-20b"
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     embedding_provider: str = "sentence-transformers"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
-    retrieval_limit: int = 5
+    retrieval_limit: int = Field(default=5, gt=0)
 
     @field_validator("llm_model", "embedding_provider", "embedding_model", mode="before")
     @classmethod

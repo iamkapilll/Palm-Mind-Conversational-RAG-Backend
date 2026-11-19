@@ -21,9 +21,9 @@ def extract_text_from_pdf(file_content: bytes) -> str:
 
 
 def extract_text_from_txt(file_content: bytes) -> str:
-    """Decode a TXT file into text."""
+    """Decode a UTF-8 TXT file, removing an optional byte-order mark."""
 
-    return file_content.decode("utf-8")
+    return file_content.decode("utf-8-sig")
 
 
 def extract_text(

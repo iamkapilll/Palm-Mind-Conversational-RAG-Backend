@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 
 from sqlalchemy import Date, DateTime, Integer, String, Time
 from sqlalchemy.orm import Mapped, mapped_column
@@ -18,6 +18,6 @@ class Booking(Base):
     interview_time: Mapped[time] = mapped_column(Time, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow,
+        default=lambda _context: datetime.now(UTC).replace(tzinfo=None),
         nullable=False,
     )

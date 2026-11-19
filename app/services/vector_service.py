@@ -1,6 +1,7 @@
 import uuid
 
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import UnexpectedResponse
 from qdrant_client.models import Distance, PointStruct, ScoredPoint, VectorParams
 
 from app.core.config import settings
@@ -23,23 +24,25 @@ qdrant_client = QdrantClient(
 def create_collection() -> None:
     """Create the Qdrant collection if it does not already exist."""
 
-    collections = qdrant_client.get_collections()
-
-    collection_names = {
-        collection.name
-        for collection in collections.collections
-    }
-
-    if COLLECTION_NAME in collection_names:
+    if COLLECTION_NAME in _collection_names():
         return
 
-    qdrant_client.create_collection(
-        collection_name=COLLECTION_NAME,
-        vectors_config=VectorParams(
-            size=VECTOR_SIZE,
-            distance=Distance.COSINE,
-        ),
-    )
+    try:
+        qdrant_client.create_collection(
+            collection_name=COLLECTION_NAME,
+            vectors_config=VectorParams(
+                size=VECTOR_SIZE,
+                distance=Distance.COSINE,
+            ),
+        )
+    except UnexpectedResponse as exc:
+        if exc.status_code != 409 or COLLECTION_NAME not in _collection_names():
+            raise
+
+
+def _collection_names() -> set[str]:
+    collections = qdrant_client.get_collections()
+    return {collection.name for collection in collections.collections}
 
 
 def search_embeddings(
@@ -64,6 +67,9 @@ def store_embeddings(
     chunking_strategy: str,
 ) -> None:
     """Store document chunk embeddings and their metadata in Qdrant."""
+
+    if len(embeddings) != len(chunks):
+        raise ValueError("Each document chunk must have exactly one embedding.")
 
     points = []
 
