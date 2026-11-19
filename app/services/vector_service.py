@@ -65,6 +65,9 @@ def store_embeddings(
 ) -> None:
     """Store document chunk embeddings and their metadata in Qdrant."""
 
+    if len(embeddings) != len(chunks):
+        raise ValueError("Each document chunk must have exactly one embedding.")
+
     points = []
 
     for index, (embedding, chunk) in enumerate(
