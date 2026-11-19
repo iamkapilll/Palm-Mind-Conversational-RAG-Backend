@@ -10,6 +10,31 @@ from app.services.vector_service import COLLECTION_NAME, create_collection, stor
 
 class VectorServiceTests(unittest.TestCase):
     @patch("app.services.vector_service.qdrant_client")
+    def test_reingestion_reuses_stable_point_ids(self, qdrant_client) -> None:
+        for _ in range(2):
+            store_embeddings(
+                embeddings=[[0.1, 0.2]],
+                chunks=["A useful chunk"],
+                document_id=7,
+                filename="guide.txt",
+                chunking_strategy="recursive",
+            )
+
+        first_point = qdrant_client.upsert.call_args_list[0].kwargs["points"][0]
+        second_point = qdrant_client.upsert.call_args_list[1].kwargs["points"][0]
+        self.assertEqual(first_point.id, second_point.id)
+        self.assertEqual(
+            first_point.payload,
+            {
+                "document_id": 7,
+                "filename": "guide.txt",
+                "chunk_index": 0,
+                "chunking_strategy": "recursive",
+                "text": "A useful chunk",
+            },
+        )
+
+    @patch("app.services.vector_service.qdrant_client")
     def test_collection_creation_tolerates_concurrent_creation(self, qdrant_client) -> None:
         qdrant_client.get_collections.side_effect = [
             SimpleNamespace(collections=[]),
