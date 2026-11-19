@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,7 @@ router = APIRouter(
     prefix="/chat",
     tags=["Chat"],
 )
+logger = logging.getLogger(__name__)
 
 
 @router.post("", response_model=ChatResponse)
@@ -84,8 +87,10 @@ def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
         append_message(request.conversation_id, "user", request.message)
         append_message(request.conversation_id, "assistant", answer)
     except RuntimeError as exc:
+        logger.exception("Chat dependency failed.")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
+        logger.exception("Unexpected error while processing chat request.")
         raise HTTPException(status_code=503, detail="Chat dependencies are unavailable.") from exc
 
     return ChatResponse(

@@ -146,6 +146,24 @@ class ApiTests(unittest.TestCase):
                 response = self.client.post("/chat", json=payload)
                 self.assertEqual(response.status_code, 422)
 
+    @patch(
+        "app.api.chat.get_history",
+        side_effect=RuntimeError("Redis is unavailable."),
+    )
+    def test_chat_logs_dependency_failure_and_returns_service_unavailable(
+        self,
+        _get_history,
+    ) -> None:
+        with self.assertLogs("app.api.chat", level="ERROR") as logs:
+            response = self.client.post(
+                "/chat",
+                json={"conversation_id": "failure-test", "message": "hello"},
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "Redis is unavailable.")
+        self.assertIn("Chat dependency failed.", logs.output[0])
+
     @patch("app.api.chat.append_message")
     @patch("app.api.chat.generate_answer", return_value="Grounded answer")
     @patch(
