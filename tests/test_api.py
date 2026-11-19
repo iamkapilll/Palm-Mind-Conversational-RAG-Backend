@@ -58,6 +58,19 @@ class ApiTests(unittest.TestCase):
             "Failed to extract text from the document.",
         )
 
+    @patch("app.api.documents.extract_text", return_value="  \n")
+    def test_upload_rejects_documents_without_extractable_text(self, _extract_text) -> None:
+        response = self.client.post(
+            "/documents/upload",
+            files={"file": ("blank.txt", b"   ", "text/plain")},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"],
+            "No text could be extracted from the document.",
+        )
+
     def test_upload_rejects_malformed_pdf(self) -> None:
         response = self.client.post(
             "/documents/upload",
