@@ -42,6 +42,21 @@ class DependencyHealthTests(unittest.TestCase):
         self.assertEqual(len(logs.output), 2)
         redis_client.close.assert_called_once_with()
 
+    @patch("app.main.Redis.from_url")
+    @patch("app.main.qdrant_client")
+    def test_dependency_health_reports_key_presence_without_exposing_key(
+        self,
+        _qdrant_client,
+        redis_from_url,
+    ) -> None:
+        redis_from_url.return_value = Mock()
+
+        with patch("app.main.settings.llm_api_key", "test-secret-value"):
+            result = dependency_health_check()
+
+        self.assertIs(result["llm_api_key_configured"], True)
+        self.assertNotIn("test-secret-value", repr(result))
+
 
 if __name__ == "__main__":
     unittest.main()
