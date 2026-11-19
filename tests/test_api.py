@@ -104,6 +104,30 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(store_embeddings.call_args.kwargs["document_id"], 42)
         db.commit.assert_called_once_with()
 
+    def test_upload_rolls_back_metadata_when_vector_storage_fails(self) -> None:
+        db = Mock()
+        app.dependency_overrides[get_db] = lambda: db
+        self.addCleanup(app.dependency_overrides.pop, get_db, None)
+
+        with (
+            patch("app.api.documents.extract_text", return_value="Document text"),
+            patch("app.api.documents.chunk_text", return_value=["Document text"]),
+            patch("app.api.documents.generate_embeddings", return_value=[[0.1, 0.2]]),
+            patch(
+                "app.api.documents.create_collection",
+                side_effect=RuntimeError("Qdrant unavailable"),
+            ),
+        ):
+            response = self.client.post(
+                "/documents/upload",
+                files={"file": ("notes.txt", b"Document text", "text/plain")},
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "Vector storage is unavailable.")
+        db.rollback.assert_called_once_with()
+        db.commit.assert_not_called()
+
     def test_chat_rejects_empty_message(self) -> None:
         response = self.client.post(
             "/chat",
