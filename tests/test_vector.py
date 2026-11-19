@@ -1,10 +1,48 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.services.vector_service import store_embeddings
+from httpx import Headers
+from qdrant_client.http.exceptions import UnexpectedResponse
+
+from app.services.vector_service import COLLECTION_NAME, create_collection, store_embeddings
 
 
 class VectorServiceTests(unittest.TestCase):
+    @patch("app.services.vector_service.qdrant_client")
+    def test_collection_creation_tolerates_concurrent_creation(self, qdrant_client) -> None:
+        qdrant_client.get_collections.side_effect = [
+            SimpleNamespace(collections=[]),
+            SimpleNamespace(collections=[SimpleNamespace(name=COLLECTION_NAME)]),
+        ]
+        qdrant_client.create_collection.side_effect = UnexpectedResponse(
+            status_code=409,
+            reason_phrase="Conflict",
+            content=b"collection already exists",
+            headers=Headers(),
+        )
+
+        create_collection()
+
+        qdrant_client.create_collection.assert_called_once()
+        self.assertEqual(qdrant_client.get_collections.call_count, 2)
+
+    @patch("app.services.vector_service.qdrant_client")
+    def test_collection_creation_propagates_unrelated_qdrant_errors(
+        self,
+        qdrant_client,
+    ) -> None:
+        qdrant_client.get_collections.return_value = SimpleNamespace(collections=[])
+        qdrant_client.create_collection.side_effect = UnexpectedResponse(
+            status_code=500,
+            reason_phrase="Server Error",
+            content=b"failed",
+            headers=Headers(),
+        )
+
+        with self.assertRaises(UnexpectedResponse):
+            create_collection()
+
     @patch("app.services.vector_service.qdrant_client")
     def test_store_embeddings_rejects_mismatched_input_counts(self, qdrant_client) -> None:
         with self.assertRaisesRegex(ValueError, "exactly one embedding"):
