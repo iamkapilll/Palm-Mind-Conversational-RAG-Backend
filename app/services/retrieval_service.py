@@ -1,8 +1,11 @@
 from dataclasses import dataclass
+import logging
 
 from app.core.config import settings
 from app.services.embedding_service import generate_embeddings
 from app.services.vector_service import search_embeddings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -30,17 +33,23 @@ def retrieve_chunks(query: str, limit: int | None = None) -> list[RetrievedChunk
 
     for point in points:
         payload = point.payload or {}
-        text = payload.get("text")
-        if not text:
+        if not isinstance(payload, dict):
+            logger.warning("Skipping a Qdrant point with malformed retrieval metadata.")
             continue
-        chunks.append(
-            RetrievedChunk(
-                document_id=int(payload.get("document_id", 0)),
-                filename=str(payload.get("filename", "unknown")),
-                chunk_index=int(payload.get("chunk_index", 0)),
-                text=str(text),
-                score=float(point.score),
+        text = payload.get("text")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        try:
+            chunks.append(
+                RetrievedChunk(
+                    document_id=int(payload.get("document_id", 0)),
+                    filename=str(payload.get("filename", "unknown")),
+                    chunk_index=int(payload.get("chunk_index", 0)),
+                    text=text,
+                    score=float(point.score),
+                )
             )
-        )
+        except (TypeError, ValueError, OverflowError):
+            logger.warning("Skipping a Qdrant point with malformed retrieval metadata.")
 
     return chunks
