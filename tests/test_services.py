@@ -72,6 +72,19 @@ class ServiceTests(unittest.TestCase):
     def test_txt_extraction_removes_utf8_bom(self) -> None:
         self.assertEqual(extract_text(b"\xef\xbb\xbfhello", "txt"), "hello")
 
+    @patch("app.services.document_service.PdfReader")
+    def test_pdf_extraction_joins_text_from_nonempty_pages(self, pdf_reader) -> None:
+        first_page = Mock()
+        first_page.extract_text.return_value = "First page"
+        blank_page = Mock()
+        blank_page.extract_text.return_value = None
+        last_page = Mock()
+        last_page.extract_text.return_value = "Last page"
+        pdf_reader.return_value.pages = [first_page, blank_page, last_page]
+
+        self.assertEqual(extract_text(b"pdf bytes", "pdf"), "First page\nLast page")
+        pdf_reader.assert_called_once()
+
     def test_booking_data_validates_required_fields(self) -> None:
         booking = BookingData(
             name="Ada Lovelace",
