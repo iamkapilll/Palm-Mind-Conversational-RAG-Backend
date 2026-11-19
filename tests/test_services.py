@@ -81,6 +81,26 @@ class ServiceTests(unittest.TestCase):
         )
         self.assertEqual(booking.email, "ada@example.com")
 
+    def test_booking_data_strips_surrounding_whitespace(self) -> None:
+        booking = BookingData(
+            name="  Ada Lovelace  ",
+            email=" ada@example.com ",
+            interview_date="2026-09-23",
+            interview_time="10:30",
+        )
+
+        self.assertEqual(booking.name, "Ada Lovelace")
+        self.assertEqual(booking.email, "ada@example.com")
+
+    def test_booking_data_rejects_whitespace_only_name(self) -> None:
+        with self.assertRaises(ValueError):
+            BookingData(
+                name="   ",
+                email="ada@example.com",
+                interview_date="2026-09-23",
+                interview_time="10:30",
+            )
+
     def test_booking_data_rejects_invalid_email(self) -> None:
         with self.assertRaises(ValueError):
             BookingData(

@@ -8,9 +8,16 @@ from app.models.booking import Booking
 
 class BookingData(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    email: str
+    email: str = Field(max_length=320)
     interview_date: date
     interview_time: time
+
+    @field_validator("name", "email", mode="before")
+    @classmethod
+    def strip_text_fields(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
 
     @field_validator("email")
     @classmethod
