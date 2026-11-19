@@ -3,7 +3,13 @@ import unittest
 from unittest.mock import patch
 
 from app.core.config import settings
-from app.services.memory_service import append_message, clear_booking_state, get_history, set_booking_state
+from app.services.memory_service import (
+    append_message,
+    clear_booking_state,
+    get_booking_state,
+    get_history,
+    set_booking_state,
+)
 
 
 class MemoryServiceTests(unittest.TestCase):
@@ -46,6 +52,29 @@ class MemoryServiceTests(unittest.TestCase):
             ex=settings.redis_conversation_ttl,
         )
         redis_client.delete.assert_called_once_with("booking:conversation-1")
+
+    @patch("app.services.memory_service.redis_client")
+    def test_malformed_redis_json_returns_empty_memory(self, redis_client) -> None:
+        redis_client.get.side_effect = ["{invalid", "[]"]
+
+        with self.assertLogs("app.services.memory_service", level="WARNING") as logs:
+            self.assertEqual(get_history("conversation-1"), [])
+            self.assertEqual(get_booking_state("conversation-1"), {})
+
+        self.assertEqual(len(logs.output), 2)
+
+    @patch("app.services.memory_service.redis_client")
+    def test_wrong_shaped_redis_values_are_ignored(self, redis_client) -> None:
+        redis_client.get.side_effect = [
+            json.dumps({"role": "user", "content": "not a list"}),
+            json.dumps({"name": None}),
+        ]
+
+        with self.assertLogs("app.services.memory_service", level="WARNING") as logs:
+            self.assertEqual(get_history("conversation-1"), [])
+            self.assertEqual(get_booking_state("conversation-1"), {})
+
+        self.assertEqual(len(logs.output), 2)
 
 
 if __name__ == "__main__":
