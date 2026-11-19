@@ -92,6 +92,7 @@ class ApiTests(unittest.TestCase):
         )
 
     def test_upload_returns_consistent_document_metadata(self) -> None:
+        filename = "NOTES.TXT"
         db = Mock()
         db.flush.side_effect = lambda: setattr(db.add.call_args.args[0], "id", 42)
         app.dependency_overrides[get_db] = lambda: db
@@ -106,7 +107,7 @@ class ApiTests(unittest.TestCase):
         ):
             response = self.client.post(
                 "/documents/upload",
-                files={"file": ("notes.txt", b"Document text", "text/plain")},
+                files={"file": (filename, b"Document text", "text/plain")},
             )
 
         self.assertEqual(response.status_code, 200)
@@ -114,7 +115,7 @@ class ApiTests(unittest.TestCase):
             response.json(),
             {
                 "document_id": 42,
-                "filename": "notes.txt",
+                "filename": filename,
                 "file_type": "txt",
                 "chunking_strategy": "recursive",
                 "chunk_count": 1,
