@@ -1,6 +1,9 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from pydantic import ValidationError
+
+from app.core.config import Settings
 from app.services.booking_service import BookingData
 from app.services.chunking_service import chunk_text, fixed_size_chunking, recursive_chunking
 from app.services.document_service import extract_text
@@ -8,6 +11,12 @@ from app.services.embedding_service import generate_embeddings
 
 
 class ServiceTests(unittest.TestCase):
+    def test_settings_reject_nonpositive_runtime_limits(self) -> None:
+        for field in ("redis_conversation_ttl", "retrieval_limit"):
+            with self.subTest(field=field):
+                with self.assertRaises(ValidationError):
+                    Settings(**{field: 0})
+
     @patch("app.services.embedding_service._get_embedding_model")
     def test_embedding_generation_loads_model_on_demand(self, get_model: Mock) -> None:
         get_model.return_value.encode.return_value.tolist.return_value = [[0.1, 0.2]]
