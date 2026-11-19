@@ -21,6 +21,18 @@ class MemoryServiceTests(unittest.TestCase):
         redis_client.get.assert_called_once_with("conversation:conversation-1")
 
     @patch("app.services.memory_service.redis_client")
+    def test_loaded_history_is_bounded_to_latest_twenty_messages(self, redis_client) -> None:
+        redis_client.get.return_value = json.dumps(
+            [{"role": "user", "content": str(index)} for index in range(25)]
+        )
+
+        history = get_history("conversation-1")
+
+        self.assertEqual(len(history), 20)
+        self.assertEqual(history[0]["content"], "5")
+        self.assertEqual(history[-1]["content"], "24")
+
+    @patch("app.services.memory_service.redis_client")
     def test_append_keeps_latest_twenty_messages_and_refreshes_ttl(self, redis_client) -> None:
         previous_history = [
             {"role": "user", "content": str(index)}

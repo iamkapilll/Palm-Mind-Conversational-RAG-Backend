@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 redis_client = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+MAX_HISTORY_MESSAGES = 20
 
 
 def get_history(conversation_id: str) -> list[dict[str, str]]:
@@ -33,7 +34,7 @@ def get_history(conversation_id: str) -> list[dict[str, str]]:
         logger.warning("Ignoring malformed conversation history in Redis.")
         return []
 
-    return history
+    return history[-MAX_HISTORY_MESSAGES:]
 
 
 def append_message(
@@ -47,7 +48,7 @@ def append_message(
     history.append({"role": role, "content": content})
     redis_client.set(
         f"conversation:{conversation_id}",
-        json.dumps(history[-20:]),
+        json.dumps(history[-MAX_HISTORY_MESSAGES:]),
         ex=settings.redis_conversation_ttl,
     )
 
