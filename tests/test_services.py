@@ -35,6 +35,16 @@ class ServiceTests(unittest.TestCase):
         chunks = chunk_text("abcdefghij", "fixed")
         self.assertEqual(chunks, ["abcdefghij"])
 
+    def test_chunking_empty_or_whitespace_text_returns_no_chunks(self) -> None:
+        for strategy in ("fixed", "recursive"):
+            with self.subTest(strategy=strategy):
+                self.assertEqual(chunk_text("", strategy), [])
+                self.assertEqual(chunk_text("   \n", strategy), [])
+
+    def test_chunk_text_rejects_unsupported_strategy(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Unsupported chunking strategy"):
+            chunk_text("some text", "semantic")  # type: ignore[arg-type]
+
     def test_fixed_chunking_applies_overlap_at_boundaries(self) -> None:
         self.assertEqual(
             fixed_size_chunking("abcdefghij", chunk_size=4, chunk_overlap=1),
