@@ -2,6 +2,8 @@
 
 Palm Mind RAG is a backend-only conversational retrieval-augmented generation API. It accepts PDF and TXT knowledge documents, stores their embeddings in Qdrant, and answers questions with a configurable Groq LLM. SQLite stores document and interview-booking metadata; Redis stores conversation history.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for request flows, persistence behavior, and current limitations.
+
 ## Architecture
 
 ```text
@@ -55,10 +57,14 @@ Open Swagger at `http://127.0.0.1:8000/docs`.
 | `REDIS_URL` | Redis connection URL |
 | `REDIS_CONVERSATION_TTL` | Conversation expiry in seconds |
 | `LLM_PROVIDER` / `LLM_MODEL` / `LLM_API_KEY` | LLM selection and credentials; current Groq model is `openai/gpt-oss-20b` |
+| `LLM_TIMEOUT_SECONDS` | Per-request Groq timeout in seconds; defaults to `30` |
 | `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` | Local embedding configuration |
+| `EMBEDDING_DIMENSION` | Expected vector width; defaults to `384` for `all-MiniLM-L6-v2` |
 | `RETRIEVAL_LIMIT` | Number of chunks returned per query |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | Character limits used by fixed and recursive chunking; overlap must be smaller than the chunk size |
 
 Blank model values are normalized to the defaults shown in `.env.example`.
+When selecting another embedding model, set `EMBEDDING_DIMENSION` to its output width and use a new or recreated Qdrant collection if the width differs from the collection's existing vectors.
 
 ## API
 
@@ -81,7 +87,7 @@ curl.exe -X POST http://127.0.0.1:8000/documents/upload `
   -F "chunking_strategy=recursive"
 ```
 
-The response contains the document ID, filename, file type, strategy, chunk count, and ingestion status message. Qdrant payloads include document ID, filename, chunk index, strategy, and chunk text.
+The response contains the document ID, filename, file type, strategy, chunk count, and ingestion status message. Uploading identical bytes with the same file type returns the existing document instead of embedding it again. Qdrant payloads include document ID, filename, chunk index, strategy, and chunk text; PDF chunks also retain their original page number. Existing SQLite databases receive the fingerprint column and unique index when the API starts.
 
 ### Ask a question
 
@@ -90,16 +96,17 @@ The response contains the document ID, filename, file type, strategy, chunk coun
 ```powershell
 curl.exe -X POST http://127.0.0.1:8000/chat `
   -H "Content-Type: application/json" `
-  -d '{"conversation_id":"demo","message":"What does the document say about RAG?"}'
+  -d '{"conversation_id":"demo","message":"What does the document say about RAG?","document_ids":[12]}'
 ```
 
-The response includes the grounded answer and retrieved source metadata. If a message requests an interview, the LLM extracts name, email, date, and time; only complete valid bookings are stored in SQLite. Missing fields are returned to the user for completion.
+`document_ids` is optional. When present, it limits retrieval to those uploaded documents. The response includes the answer and source metadata, including PDF page numbers where available. The model must cite retrieved source markers; unknown or missing citations are replaced with an insufficient-evidence response. If retrieval returns no chunks, the API returns that response without calling the LLM. If a message requests an interview, the LLM extracts name, email, date, and time; only complete valid bookings are stored in SQLite. Missing fields are returned to the user for completion.
 
 ## Testing
 
-The tests use Python's built-in runner and do not require live external services for validation/error-path coverage:
+The tests use Python's built-in runner and do not require live external services for validation/error-path coverage. To keep startup schema checks away from the configured application database, point this test run at in-memory SQLite:
 
 ```powershell
+$env:DATABASE_URL = "sqlite://"
 .\venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
@@ -117,4 +124,5 @@ app/
   services/     extraction, chunking, embeddings, retrieval, memory, LLM
 tests/          focused service and API tests
 PRD.md         product requirements
+ARCHITECTURE.md runtime flows and operational limits
 ```

@@ -27,6 +27,20 @@ class SettingsTests(unittest.TestCase):
             "sentence-transformers/all-MiniLM-L6-v2",
         )
 
+    def test_chunk_settings_require_positive_size_and_smaller_overlap(self) -> None:
+        with self.assertRaises(ValueError):
+            Settings(_env_file=None, chunk_size=0)
+        with self.assertRaisesRegex(ValueError, "CHUNK_OVERLAP"):
+            Settings(_env_file=None, chunk_size=100, chunk_overlap=100)
+
+    def test_llm_timeout_must_be_positive(self) -> None:
+        with self.assertRaises(ValueError):
+            Settings(_env_file=None, llm_timeout_seconds=0)
+
+    def test_embedding_dimension_must_be_positive(self) -> None:
+        with self.assertRaises(ValueError):
+            Settings(_env_file=None, embedding_dimension=0)
+
 
 if __name__ == "__main__":
     unittest.main()

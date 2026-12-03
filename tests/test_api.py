@@ -1,5 +1,6 @@
 import unittest
 from datetime import date, time
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -67,8 +68,8 @@ class ApiTests(unittest.TestCase):
             "Failed to extract text from the document.",
         )
 
-    @patch("app.api.documents.extract_text", return_value="  \n")
-    def test_upload_rejects_documents_without_extractable_text(self, _extract_text) -> None:
+    @patch("app.api.documents.extract_pages", return_value=[])
+    def test_upload_rejects_documents_without_extractable_text(self, _extract_pages) -> None:
         response = self.client.post(
             "/documents/upload",
             files={"file": ("blank.txt", b"   ", "text/plain")},
@@ -94,12 +95,13 @@ class ApiTests(unittest.TestCase):
     def test_upload_returns_consistent_document_metadata(self) -> None:
         filename = "NOTES.TXT"
         db = Mock()
+        db.scalar.return_value = None
         db.flush.side_effect = lambda: setattr(db.add.call_args.args[0], "id", 42)
         app.dependency_overrides[get_db] = lambda: db
         self.addCleanup(app.dependency_overrides.pop, get_db, None)
 
         with (
-            patch("app.api.documents.extract_text", return_value="Document text"),
+            patch("app.api.documents.extract_pages", return_value=[(None, "Document text")]),
             patch("app.api.documents.chunk_text", return_value=["Document text"]),
             patch("app.api.documents.generate_embeddings", return_value=[[0.1, 0.2]]),
             patch("app.api.documents.create_collection") as create_collection,
@@ -125,15 +127,54 @@ class ApiTests(unittest.TestCase):
         create_collection.assert_called_once_with()
         store_embeddings.assert_called_once()
         self.assertEqual(store_embeddings.call_args.kwargs["document_id"], 42)
+        self.assertEqual(store_embeddings.call_args.kwargs["page_numbers"], [None])
+        self.assertEqual(
+            db.add.call_args.args[0].content_sha256,
+            sha256(b".txt\0Document text").hexdigest(),
+        )
         db.commit.assert_called_once_with()
+
+    def test_upload_returns_existing_document_for_duplicate_content(self) -> None:
+        existing = SimpleNamespace(
+            id=9,
+            filename="original.txt",
+            file_type="txt",
+            chunking_strategy="recursive",
+            chunk_count=2,
+        )
+        db = Mock()
+        db.scalar.return_value = existing
+        app.dependency_overrides[get_db] = lambda: db
+        self.addCleanup(app.dependency_overrides.pop, get_db, None)
+
+        with patch(
+            "app.api.documents.extract_pages",
+            return_value=[(None, "same content")],
+        ) as extract_pages, patch(
+            "app.api.documents.chunk_text"
+        ) as chunk_text, patch("app.api.documents.generate_embeddings") as generate_embeddings:
+            response = self.client.post(
+                "/documents/upload",
+                files={"file": ("copy.txt", b"same content", "text/plain")},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["document_id"], 9)
+        self.assertEqual(response.json()["filename"], "original.txt")
+        self.assertEqual(response.json()["message"], "Document already ingested.")
+        extract_pages.assert_called_once()
+        chunk_text.assert_not_called()
+        generate_embeddings.assert_not_called()
+        db.add.assert_not_called()
 
     def test_upload_rolls_back_metadata_when_vector_storage_fails(self) -> None:
         db = Mock()
+        db.scalar.return_value = None
         app.dependency_overrides[get_db] = lambda: db
         self.addCleanup(app.dependency_overrides.pop, get_db, None)
 
         with (
-            patch("app.api.documents.extract_text", return_value="Document text"),
+            patch("app.api.documents.extract_pages", return_value=[(None, "Document text")]),
             patch("app.api.documents.chunk_text", return_value=["Document text"]),
             patch("app.api.documents.generate_embeddings", return_value=[[0.1, 0.2]]),
             patch(
@@ -198,6 +239,7 @@ class ApiTests(unittest.TestCase):
                 chunk_index=2,
                 text="Useful context",
                 score=0.91,
+                page_number=4,
             )
         ],
     )
@@ -215,7 +257,11 @@ class ApiTests(unittest.TestCase):
     ) -> None:
         response = self.client.post(
             "/chat",
-            json={"conversation_id": "rag-test", "message": "What is useful?"},
+            json={
+                "conversation_id": "rag-test",
+                "message": "What is useful?",
+                "document_ids": [7],
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -229,21 +275,82 @@ class ApiTests(unittest.TestCase):
                         "filename": "guide.txt",
                         "chunk_index": 2,
                         "score": 0.91,
+                        "page_number": 4,
                     }
                 ],
                 "booking": None,
             },
         )
         get_history.assert_called_once_with("rag-test")
-        retrieve_chunks.assert_called_once_with("What is useful?")
+        retrieve_chunks.assert_called_once_with(
+            "What is useful?",
+            document_ids=[7],
+        )
         generate_answer.assert_called_once_with(
             "What is useful?",
             [],
-            "[guide.txt#2] Useful context",
+            "[document=7; chunk=2; page=4] Useful context",
+            valid_references={"[document=7; chunk=2; page=4]"},
         )
         self.assertEqual(append_message.call_count, 2)
 
+    def test_chat_returns_insufficient_evidence_without_calling_llm(self) -> None:
+        with (
+            patch("app.api.chat.get_history", return_value=[]),
+            patch("app.api.chat.get_booking_state", return_value={}),
+            patch("app.api.chat.extract_booking", return_value=None),
+            patch("app.api.chat.retrieve_chunks", return_value=[]),
+            patch("app.api.chat.generate_answer") as generate_answer,
+            patch("app.api.chat.append_message"),
+        ):
+            response = self.client.post(
+                "/chat",
+                json={"conversation_id": "empty-rag", "message": "What is missing?"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["answer"],
+            "I don't have enough information in the uploaded documents to answer this.",
+        )
+        self.assertEqual(response.json()["sources"], [])
+        generate_answer.assert_not_called()
+
+    def test_chat_reports_llm_timeout_with_safe_error_detail(self) -> None:
+        with (
+            patch("app.api.chat.get_history", return_value=[]),
+            patch("app.api.chat.get_booking_state", return_value={}),
+            patch("app.api.chat.extract_booking", return_value=None),
+            patch(
+                "app.api.chat.retrieve_chunks",
+                return_value=[
+                    SimpleNamespace(
+                        document_id=7,
+                        filename="guide.txt",
+                        chunk_index=0,
+                        text="Useful context",
+                        score=0.9,
+                        page_number=None,
+                    )
+                ],
+            ),
+            patch(
+                "app.api.chat.generate_answer",
+                side_effect=RuntimeError("The LLM request timed out."),
+            ),
+            patch("app.api.chat.append_message"),
+            self.assertLogs("app.api.chat", level="ERROR"),
+        ):
+            response = self.client.post(
+                "/chat",
+                json={"conversation_id": "timeout-test", "message": "Question"},
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "The LLM request timed out.")
+
     @patch("app.api.chat.append_message")
+    @patch("app.api.chat.set_booking_state")
     @patch("app.api.chat.clear_booking_state")
     @patch("app.api.chat.create_booking")
     @patch("app.api.chat.extract_booking")
@@ -256,6 +363,7 @@ class ApiTests(unittest.TestCase):
         extract_booking,
         create_booking,
         _clear_booking_state,
+        set_booking_state,
         _append_message,
     ) -> None:
         get_booking_state.side_effect = [
@@ -300,6 +408,10 @@ class ApiTests(unittest.TestCase):
         self.assertIn("booked", second.json()["answer"])
         self.assertEqual(second.json()["booking"]["name"], "Kapil Dev Chaudhary")
         create_booking.assert_called_once()
+        set_booking_state.assert_called_once_with(
+            "booking-test",
+            {"name": "Kapil Dev Chaudhary"},
+        )
 
     @patch("app.api.chat.append_message")
     @patch("app.api.chat.set_booking_state")

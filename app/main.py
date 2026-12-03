@@ -6,16 +6,16 @@ from redis import Redis
 from app.api.chat import router as chat_router
 from app.api.documents import router as documents_router
 from app.core.config import settings
-
-from app.database.database import Base, engine
-from app.models.document import Document
+from app.database.database import Base, engine, ensure_document_fingerprint_schema
 from app.models.booking import Booking
+from app.models.document import Document
 from app.services.vector_service import qdrant_client
 
 logger = logging.getLogger(__name__)
 
 
 Base.metadata.create_all(bind=engine)
+ensure_document_fingerprint_schema(engine)
 
 
 app = FastAPI(

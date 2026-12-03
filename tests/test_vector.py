@@ -5,7 +5,12 @@ from unittest.mock import patch
 from httpx import Headers
 from qdrant_client.http.exceptions import UnexpectedResponse
 
-from app.services.vector_service import COLLECTION_NAME, create_collection, store_embeddings
+from app.services.vector_service import (
+    COLLECTION_NAME,
+    create_collection,
+    search_embeddings,
+    store_embeddings,
+)
 
 
 class VectorServiceTests(unittest.TestCase):
@@ -80,6 +85,29 @@ class VectorServiceTests(unittest.TestCase):
             )
 
         qdrant_client.upsert.assert_not_called()
+
+    @patch("app.services.vector_service.qdrant_client")
+    def test_store_embeddings_persists_pdf_page_number(self, qdrant_client) -> None:
+        store_embeddings(
+            embeddings=[[0.1, 0.2]],
+            chunks=["Page content"],
+            document_id=7,
+            filename="guide.pdf",
+            chunking_strategy="recursive",
+            page_numbers=[3],
+        )
+
+        payload = qdrant_client.upsert.call_args.kwargs["points"][0].payload
+        self.assertEqual(payload["page_number"], 3)
+
+    @patch("app.services.vector_service.qdrant_client")
+    def test_search_embeddings_filters_by_document_ids(self, qdrant_client) -> None:
+        qdrant_client.query_points.return_value.points = []
+
+        self.assertEqual(search_embeddings([0.1], limit=3, document_ids=[2, 9]), [])
+
+        query_filter = qdrant_client.query_points.call_args.kwargs["query_filter"]
+        self.assertEqual(query_filter.must[0].match.any, [2, 9])
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from app.core.config import Settings
 from app.schemas.chat import BookingResponse
 from app.services.booking_service import BookingData, create_booking
 from app.services.chunking_service import chunk_text, fixed_size_chunking, recursive_chunking
-from app.services.document_service import extract_text
+from app.services.document_service import extract_pages, extract_text
 from app.services.embedding_service import generate_embeddings
 
 
@@ -18,6 +18,7 @@ class ServiceTests(unittest.TestCase):
                 with self.assertRaises(ValidationError):
                     Settings(**{field: 0})
 
+    @patch("app.services.embedding_service.settings.embedding_dimension", 2)
     @patch("app.services.embedding_service._get_embedding_model")
     def test_embedding_generation_loads_model_on_demand(self, get_model: Mock) -> None:
         get_model.return_value.encode.return_value.tolist.return_value = [[0.1, 0.2]]
@@ -30,6 +31,20 @@ class ServiceTests(unittest.TestCase):
             ["hello"],
             convert_to_numpy=True,
         )
+
+    @patch("app.services.embedding_service._get_embedding_model")
+    def test_embedding_generation_rejects_dimension_mismatch(self, get_model: Mock) -> None:
+        get_model.return_value.encode.return_value.tolist.return_value = [[0.1, 0.2]]
+
+        with self.assertRaisesRegex(RuntimeError, "EMBEDDING_DIMENSION"):
+            generate_embeddings(["hello"])
+
+    @patch("app.services.embedding_service._get_embedding_model")
+    def test_embedding_generation_rejects_nonfinite_values(self, get_model: Mock) -> None:
+        get_model.return_value.encode.return_value.tolist.return_value = [[float("nan")] * 384]
+
+        with self.assertRaisesRegex(RuntimeError, "non-finite"):
+            generate_embeddings(["hello"])
 
     def test_fixed_chunking_returns_short_text_as_one_chunk(self) -> None:
         chunks = chunk_text("abcdefghij", "fixed")
@@ -50,6 +65,12 @@ class ServiceTests(unittest.TestCase):
             fixed_size_chunking("abcdefghij", chunk_size=4, chunk_overlap=1),
             ["abcd", "defg", "ghij"],
         )
+
+    def test_recursive_chunking_applies_configured_overlap(self) -> None:
+        chunks = recursive_chunking("abcdefghij", chunk_size=6, chunk_overlap=2)
+
+        self.assertEqual(chunks, ["abcd", "cdefgh", "ghij"])
+        self.assertTrue(all(len(chunk) <= 6 for chunk in chunks))
 
     def test_fixed_chunking_rejects_invalid_size_and_overlap(self) -> None:
         for chunk_size, overlap in ((0, 0), (-1, 0), (4, -1), (4, 4)):
@@ -89,6 +110,14 @@ class ServiceTests(unittest.TestCase):
     def test_txt_extraction_removes_utf8_bom(self) -> None:
         self.assertEqual(extract_text(b"\xef\xbb\xbfhello", "txt"), "hello")
 
+    def test_text_extraction_normalizes_whitespace_and_newlines(self) -> None:
+        text = "  hello \t world\r\n\r\n  next\n\n\nline "
+
+        self.assertEqual(
+            extract_text(text.encode(), "txt"),
+            "hello world\n\nnext\n\nline",
+        )
+
     @patch("app.services.document_service.PdfReader")
     def test_pdf_extraction_joins_text_from_nonempty_pages(self, pdf_reader) -> None:
         first_page = Mock()
@@ -101,6 +130,21 @@ class ServiceTests(unittest.TestCase):
 
         self.assertEqual(extract_text(b"pdf bytes", "pdf"), "First page\nLast page")
         pdf_reader.assert_called_once()
+
+    @patch("app.services.document_service.PdfReader")
+    def test_pdf_extraction_preserves_original_page_numbers(self, pdf_reader) -> None:
+        first_page = Mock()
+        first_page.extract_text.return_value = "First page"
+        blank_page = Mock()
+        blank_page.extract_text.return_value = None
+        last_page = Mock()
+        last_page.extract_text.return_value = "Last page"
+        pdf_reader.return_value.pages = [first_page, blank_page, last_page]
+
+        self.assertEqual(
+            extract_pages(b"pdf bytes", "pdf"),
+            [(1, "First page"), (3, "Last page")],
+        )
 
     def test_booking_data_validates_required_fields(self) -> None:
         booking = BookingData(

@@ -1,23 +1,36 @@
+import re
+import unicodedata
 from io import BytesIO
 
 from pypdf import PdfReader
 
 
-def extract_text_from_pdf(file_content: bytes) -> str:
-    """Extract text from all pages of a PDF."""
+def normalize_text(text: str) -> str:
+    """Normalize Unicode and whitespace while keeping paragraph boundaries."""
 
-    pdf_file = BytesIO(file_content)
-    reader = PdfReader(pdf_file)
+    text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[\t \v\f]+", " ", line).strip() for line in text.split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
-    pages: list[str] = []
 
-    for page in reader.pages:
-        page_text = page.extract_text()
+def extract_pdf_pages(file_content: bytes) -> list[tuple[int, str]]:
+    """Extract normalized text from each nonempty PDF page with its page number."""
 
+    reader = PdfReader(BytesIO(file_content))
+    pages: list[tuple[int, str]] = []
+
+    for page_number, page in enumerate(reader.pages, start=1):
+        page_text = normalize_text(page.extract_text() or "")
         if page_text:
-            pages.append(page_text)
+            pages.append((page_number, page_text))
 
-    return "\n".join(pages)
+    return pages
+
+
+def extract_text_from_pdf(file_content: bytes) -> str:
+    """Extract text from all nonempty PDF pages."""
+
+    return "\n".join(text for _, text in extract_pdf_pages(file_content))
 
 
 def extract_text_from_txt(file_content: bytes) -> str:
@@ -32,10 +45,16 @@ def extract_text(
 ) -> str:
     """Extract text based on the document type."""
 
+    return "\n".join(text for _, text in extract_pages(file_content, file_type))
+
+
+def extract_pages(file_content: bytes, file_type: str) -> list[tuple[int | None, str]]:
+    """Extract normalized page text, retaining PDF page numbers when available."""
+
     if file_type == "pdf":
-        return extract_text_from_pdf(file_content)
+        return extract_pdf_pages(file_content)
 
     if file_type == "txt":
-        return extract_text_from_txt(file_content)
+        return [(None, normalize_text(extract_text_from_txt(file_content)))]
 
     raise ValueError(f"Unsupported file type: {file_type}")

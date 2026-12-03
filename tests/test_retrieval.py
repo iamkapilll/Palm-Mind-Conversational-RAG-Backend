@@ -2,7 +2,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.services.retrieval_service import RetrievedChunk, retrieve_chunks
+from app.services.retrieval_service import (
+    RetrievedChunk,
+    assemble_context,
+    retrieve_chunks,
+)
 
 
 class RetrievalTests(unittest.TestCase):
@@ -24,6 +28,27 @@ class RetrievalTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     retrieve_chunks("question", limit=limit)
 
+    def test_retrieval_rejects_empty_or_nonpositive_document_filters(self) -> None:
+        for document_ids in ([], [0], [-1, 2]):
+            with self.subTest(document_ids=document_ids):
+                with self.assertRaisesRegex(ValueError, "positive document IDs"):
+                    retrieve_chunks("question", document_ids=document_ids)
+
+    @patch("app.services.retrieval_service.search_embeddings", return_value=[])
+    @patch("app.services.retrieval_service.generate_embeddings", return_value=[[0.2]])
+    def test_retrieval_passes_document_filter_to_vector_search(
+        self,
+        _generate_embeddings,
+        search_embeddings,
+    ) -> None:
+        self.assertEqual(retrieve_chunks("question", document_ids=[4, 8]), [])
+
+        search_embeddings.assert_called_once_with(
+            [0.2],
+            5,
+            document_ids=[4, 8],
+        )
+
     @patch("app.services.retrieval_service.search_embeddings", return_value=[])
     @patch("app.services.retrieval_service.generate_embeddings", return_value=[])
     def test_retrieval_rejects_missing_query_embedding(
@@ -44,6 +69,7 @@ class RetrievalTests(unittest.TestCase):
                     "filename": "guide.txt",
                     "chunk_index": 2,
                     "text": "Useful context",
+                    "page_number": 3,
                 },
                 score=0.91,
             ),
@@ -77,10 +103,51 @@ class RetrievalTests(unittest.TestCase):
                     chunk_index=2,
                     text="Useful context",
                     score=0.91,
+                    page_number=3,
                 )
             ],
         )
         self.assertEqual(len(logs.output), 2)
+
+    def test_retrieval_skips_nonfinite_scores(self) -> None:
+        point = SimpleNamespace(
+            payload={
+                "document_id": 7,
+                "filename": "guide.pdf",
+                "chunk_index": 0,
+                "text": "Useful context",
+            },
+            score=float("nan"),
+        )
+        with (
+            patch(
+                "app.services.retrieval_service.generate_embeddings",
+                return_value=[[0.2]],
+            ),
+            patch(
+                "app.services.retrieval_service.search_embeddings",
+                return_value=[point],
+            ),
+            self.assertLogs("app.services.retrieval_service", level="WARNING"),
+        ):
+            self.assertEqual(retrieve_chunks("question"), [])
+
+    def test_context_assembly_formats_page_aware_source_references(self) -> None:
+        chunks = [
+            RetrievedChunk(
+                document_id=7,
+                filename="guide.pdf",
+                chunk_index=2,
+                text="Useful context",
+                score=0.91,
+                page_number=4,
+            )
+        ]
+
+        context, references = assemble_context(chunks)
+
+        self.assertEqual(context, "[document=7; chunk=2; page=4] Useful context")
+        self.assertEqual(references, {"[document=7; chunk=2; page=4]"})
 
 
 if __name__ == "__main__":

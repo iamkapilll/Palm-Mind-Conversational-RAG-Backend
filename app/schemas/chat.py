@@ -1,6 +1,13 @@
 from datetime import date, time
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    FiniteFloat,
+    NonNegativeInt,
+    PositiveInt,
+    field_validator,
+)
 
 from app.core.validation import normalize_email_address
 
@@ -10,6 +17,11 @@ class ChatRequest(BaseModel):
 
     conversation_id: str = Field(min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=10_000)
+    document_ids: list[PositiveInt] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+    )
 
     @field_validator("conversation_id", "message", mode="before")
     @classmethod
@@ -18,12 +30,21 @@ class ChatRequest(BaseModel):
             return value.strip()
         return value
 
+    @field_validator("document_ids")
+    @classmethod
+    def remove_duplicate_document_ids(
+        cls,
+        value: list[int] | None,
+    ) -> list[int] | None:
+        return list(dict.fromkeys(value)) if value is not None else None
+
 
 class Source(BaseModel):
-    document_id: int
-    filename: str
-    chunk_index: int
-    score: float
+    document_id: PositiveInt
+    filename: str = Field(min_length=1)
+    chunk_index: NonNegativeInt
+    score: FiniteFloat
+    page_number: PositiveInt | None = None
 
 
 class BookingResponse(BaseModel):

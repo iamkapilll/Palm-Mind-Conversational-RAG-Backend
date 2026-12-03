@@ -1,12 +1,44 @@
 import unittest
+from sqlalchemy import create_engine, inspect, text
 from unittest.mock import Mock, patch
 
-from app.database.database import get_db
+from app.database.database import Base, ensure_document_fingerprint_schema, get_db
 from app.models.booking import Booking
 from app.models.document import Document
 
 
 class DatabaseSessionTests(unittest.TestCase):
+    def test_fingerprint_migration_upgrades_legacy_sqlite_table(self) -> None:
+        legacy_engine = create_engine("sqlite://")
+        try:
+            with legacy_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE TABLE documents "
+                        "(id INTEGER PRIMARY KEY, filename VARCHAR(255))"
+                    )
+                )
+
+            Base.metadata.create_all(bind=legacy_engine)
+            ensure_document_fingerprint_schema(legacy_engine)
+            ensure_document_fingerprint_schema(legacy_engine)
+
+            columns = {
+                column["name"]
+                for column in inspect(legacy_engine).get_columns("documents")
+            }
+            indexes = inspect(legacy_engine).get_indexes("documents")
+            self.assertIn("content_sha256", columns)
+            self.assertTrue(
+                any(
+                    index["unique"]
+                    and index["column_names"] == ["content_sha256"]
+                    for index in indexes
+                )
+            )
+        finally:
+            legacy_engine.dispose()
+
     def test_model_timestamp_defaults_remain_naive_utc(self) -> None:
         for model in (Booking, Document):
             with self.subTest(model=model.__name__):

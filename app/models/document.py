@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Integer, String
+from sqlalchemy import DateTime, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.database import Base
@@ -10,6 +10,9 @@ class Document(Base):
     """Database model for uploaded documents."""
 
     __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("content_sha256", name="uq_documents_content_sha256"),
+    )
 
     id: Mapped[int] = mapped_column(
         Integer,
@@ -35,6 +38,11 @@ class Document(Base):
     chunk_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
+    )
+
+    content_sha256: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(

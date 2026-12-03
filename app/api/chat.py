@@ -6,7 +6,11 @@ from sqlalchemy.orm import Session
 from app.database.database import get_db
 from app.schemas.chat import BookingResponse, ChatRequest, ChatResponse, Source
 from app.services.booking_service import BookingData, create_booking
-from app.services.llm_service import extract_booking, generate_answer
+from app.services.llm_service import (
+    INSUFFICIENT_EVIDENCE_ANSWER,
+    extract_booking,
+    generate_answer,
+)
 from app.services.memory_service import (
     append_message,
     clear_booking_state,
@@ -14,7 +18,7 @@ from app.services.memory_service import (
     get_history,
     set_booking_state,
 )
-from app.services.retrieval_service import retrieve_chunks
+from app.services.retrieval_service import assemble_context, retrieve_chunks
 
 router = APIRouter(
     prefix="/chat",
@@ -78,12 +82,20 @@ def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
                 ),
             )
 
-        chunks = retrieve_chunks(request.message)
-        context = "\n\n".join(
-            f"[{chunk.filename}#{chunk.chunk_index}] {chunk.text}"
-            for chunk in chunks
-        ) or "No relevant document context was found."
-        answer = generate_answer(request.message, history, context)
+        chunks = retrieve_chunks(
+            request.message,
+            document_ids=request.document_ids,
+        )
+        if not chunks:
+            answer = INSUFFICIENT_EVIDENCE_ANSWER
+        else:
+            context, valid_references = assemble_context(chunks)
+            answer = generate_answer(
+                request.message,
+                history,
+                context,
+                valid_references=valid_references,
+            )
         append_message(request.conversation_id, "user", request.message)
         append_message(request.conversation_id, "assistant", answer)
     except RuntimeError as exc:
@@ -101,6 +113,7 @@ def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
                 filename=chunk.filename,
                 chunk_index=chunk.chunk_index,
                 score=chunk.score,
+                page_number=getattr(chunk, "page_number", None),
             )
             for chunk in chunks
         ],
